@@ -8,7 +8,12 @@ from typing import Any
 import pandas as pd
 from pydantic import BaseModel
 
-from agent.data_loader import load_marketing_requests
+from agent.data_loader import (
+    DatasetComparisonResult,
+    FULL_REQUESTS_CSV_PATH,
+    compare_request_datasets,
+    load_marketing_requests,
+)
 
 
 class ClientBrief(BaseModel):
@@ -29,9 +34,34 @@ class ClientBrief(BaseModel):
     secondary_limit_pct: int | float
 
 
-def _load_validated_dataframe(file_path: str | Path | None = None) -> pd.DataFrame:
+def _resolve_requests_path(
+    file_path: str | Path | None = None,
+    use_full_dataset: bool = False,
+) -> str | Path | None:
+    if file_path is not None:
+        return file_path
+    if use_full_dataset and FULL_REQUESTS_CSV_PATH.is_file():
+        return FULL_REQUESTS_CSV_PATH
+    return None
+
+
+def get_request_dataset_status(
+    *,
+    primary_path: str | Path | None = None,
+    full_path: str | Path | None = None,
+) -> DatasetComparisonResult:
+    """Compare marketing_requests.csv and marketing_requests_full.csv safely."""
+    return compare_request_datasets(primary_path=primary_path, candidate_path=full_path)
+
+
+def _load_validated_dataframe(
+    file_path: str | Path | None = None,
+    *,
+    use_full_dataset: bool = False,
+) -> pd.DataFrame:
     """Load and validate the marketing requests CSV via data_loader."""
-    return load_marketing_requests(file_path, strict=True).df
+    resolved = _resolve_requests_path(file_path, use_full_dataset=use_full_dataset)
+    return load_marketing_requests(resolved, strict=True).df
 
 
 def _clean_row_value(value: Any) -> Any:

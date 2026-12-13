@@ -141,6 +141,13 @@ class PerformanceRecord(BaseModel):
     delivery_id: str | None = None
     as_of: str | None = None
     notes: str | None = None
+    scope_id: str | None = None
+    impressions: int | None = None
+    clicks: int | None = None
+    interactions: int | None = None
+    video_starts: int | float | None = None
+    ad_source: Literal["campaign", "peer"] | None = None
+    brand: str | None = None
 
     @property
     def is_settled(self) -> bool:
@@ -506,6 +513,117 @@ def get_performance_summary(
     )
 
 
+def query_delivery_performance(
+    campaign_id: str,
+    ad_id: str | None = None,
+    scope_id: str | None = None,
+    metric: str | None = None,
+    *,
+    include_peer: bool = False,
+    delivery_db_path: str | Path | None = None,
+    ads_db_path: str | Path | None = None,
+) -> PerformanceQueryResult | EvidenceUnavailable:
+    """Query verified delivery records joined from delivery_report.sqlite and ads.sqlite."""
+    from agent.sqlite_store import (
+        SQLiteUnavailable,
+        query_joined_delivery_records,
+    )
+
+    filters: dict[str, str | None] = {
+        "campaign_id": campaign_id,
+        "ad_id": ad_id,
+        "market": scope_id,
+        "metric": metric,
+    }
+
+    if not isinstance(campaign_id, str) or not campaign_id.strip():
+        empty_summary = get_performance_summary([])
+        return PerformanceQueryResult(
+            filters=filters,
+            total_matched=0,
+            records=[],
+            summary=empty_summary,
+            validation=PerformanceValidationResult(
+                is_valid=True,
+                row_count=0,
+                column_count=0,
+                is_empty=True,
+            ),
+        )
+
+    joined_res = query_joined_delivery_records(
+        campaign_id=campaign_id,
+        ad_id=ad_id,
+        scope_id=scope_id,
+        include_peer=include_peer,
+        ads_db_path=ads_db_path,
+        delivery_db_path=delivery_db_path,
+    )
+    if isinstance(joined_res, SQLiteUnavailable):
+        return EvidenceUnavailable(
+            reason=joined_res.reason,
+            file_path=joined_res.db_path,
+            campaign_id=campaign_id,
+            ad_id=ad_id,
+            market=scope_id,
+            metric=metric,
+        )
+
+    joined_rows, table_val = joined_res
+    if metric is not None and metric.strip() != "delivery_metrics":
+        joined_rows = []
+
+    records = [
+        PerformanceRecord(
+            campaign_id=rec.campaign_id,
+            ad_id=rec.ad_id,
+            market=rec.scope_id,
+            metric="delivery_metrics",
+            status="delivery_only",
+            spend_usd=rec.spend_usd,
+            outcomes=None,
+            secondary_metric=None,
+            secondary_rate_pct=None,
+            delivery_id=rec.delivery_id,
+            as_of=rec.delivery_date,
+            scope_id=rec.scope_id,
+            impressions=rec.impressions,
+            clicks=rec.clicks,
+            interactions=rec.interactions,
+            video_starts=rec.video_starts,
+            ad_source=rec.ad_source,
+            brand=rec.brand,
+            notes=(
+                f"ad_source={rec.ad_source}, impressions={rec.impressions}, "
+                f"clicks={rec.clicks}, interactions={rec.interactions}, "
+                f"video_starts={rec.video_starts}"
+            ),
+        )
+        for rec in joined_rows
+    ]
+
+    summary = get_performance_summary(records)
+    validation = PerformanceValidationResult(
+        is_valid=table_val.is_valid,
+        row_count=table_val.row_count,
+        column_count=len(table_val.columns),
+        columns=table_val.columns,
+        missing_columns=table_val.missing_columns,
+        is_empty=table_val.row_count == 0,
+        missing_values_by_column=table_val.missing_values_by_column,
+        status_counts={"delivery_only": len(records)} if records else {},
+        errors=table_val.errors,
+    )
+
+    return PerformanceQueryResult(
+        filters=filters,
+        total_matched=len(records),
+        records=records,
+        summary=summary,
+        validation=validation,
+    )
+
+
 def query_performance(
     campaign_id: str,
     ad_id: str | None = None,
@@ -514,8 +632,23 @@ def query_performance(
     *,
     file_path: str | Path | None = None,
     data: pd.DataFrame | None = None,
+    use_sqlite: bool = False,
+    delivery_db_path: str | Path | None = None,
+    ads_db_path: str | Path | None = None,
+    include_peer: bool = False,
 ) -> PerformanceQueryResult | EvidenceUnavailable:
     """Query performance evidence filtered by campaign, ad, market, and metric."""
+    if data is None and file_path is None and (use_sqlite or delivery_db_path is not None):
+        return query_delivery_performance(
+            campaign_id=campaign_id,
+            ad_id=ad_id,
+            scope_id=market,
+            metric=metric,
+            include_peer=include_peer,
+            delivery_db_path=delivery_db_path,
+            ads_db_path=ads_db_path,
+        )
+
     if data is not None:
         validation = validate_performance_data(data)
         df = data

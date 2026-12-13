@@ -280,3 +280,55 @@ def test_llm_interface_validation_and_bounded_mock_provider(tmp_path: Path) -> N
     assert res.max_tool_calls_reached is True
     assert res.tool_calls_used == 3
     assert res.total_allocated_usd == 0.0
+
+
+def test_many_unique_ads_reserve_slots_for_decision_pipeline(tmp_path: Path) -> None:
+    briefs_csv = _synthetic_brief_csv(tmp_path, budget_usd=100)
+    perf_rows = [
+        {
+            "campaign_id": "synth_camp_1",
+            "ad_id": f"ad_{idx:02d}",
+            "market": "TestCity",
+            "metric": "synth_order",
+            "status": "settled",
+            "spend_usd": 100.0,
+            "outcomes": float(10 + idx),
+            "secondary_metric": "synth_cancel_rate",
+            "secondary_rate_pct": 4.0,
+            "delivery_id": f"del_{idx}",
+            "as_of": "2026-06-19",
+        }
+        for idx in range(14)
+    ]
+    creative_rows = [
+        {
+            "campaign_id": "synth_camp_1",
+            "ad_id": f"ad_{idx:02d}",
+            "creative_version_id": "v1",
+            "creative_type": "image",
+            "headline": f"Headline {idx}",
+            "primary_text": "Copy",
+            "description": "Desc",
+            "media_path": None,
+            "change_description": "Initial",
+            "created_at": "2026-06-01",
+        }
+        for idx in range(14)
+    ]
+
+    agent = MarketingAgent(max_tool_calls=15, briefs_csv_path=briefs_csv)
+    res = agent.analyze_case(
+        "synth_case_1",
+        performance_data=pd.DataFrame(perf_rows),
+        creative_data=pd.DataFrame(creative_rows),
+    )
+    assert res.max_tool_calls_reached is False
+    assert res.status == "recommended"
+    assert res.decision_report is not None
+    assert res.total_allocated_usd == 100.0
+    assert res.tool_calls_used == 15
+    assert [s.tool_called for s in res.investigation_trace][-3:] == [
+        "compare_ads",
+        "build_evidence_report",
+        "generate_budget_plan",
+    ]

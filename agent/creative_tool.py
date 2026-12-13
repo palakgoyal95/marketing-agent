@@ -134,6 +134,9 @@ class CreativeRecord(BaseModel):
     media_path: str | None = None
     change_description: str | None = None
     created_at: str | None = None
+    cta: str | None = None
+    ad_source: Literal["campaign", "peer"] | None = None
+    brand: str | None = None
     media_status: Literal["not_provided", "available", "missing_file"]
     media_exists: bool | None = None
     is_metadata_complete: bool
@@ -399,14 +402,169 @@ def _sort_records_chronologically(
     )
 
 
+def _infer_media_type(media_path: str | None) -> str | None:
+    """Infer image/video type from file extension without inventing missing values."""
+    if not media_path:
+        return None
+    suffix = Path(media_path).suffix.lower()
+    if suffix in {".mp4", ".mov", ".webm", ".avi"}:
+        return "video"
+    if suffix in {".jpg", ".jpeg", ".png", ".webp", ".gif"}:
+        return "image"
+    return None
+
+
+def _sqlite_ad_to_creative_record(
+    ad: Any,
+    base_dir: Path | None,
+) -> CreativeRecord:
+    """Convert an AdMetadataRow from ads.sqlite into a CreativeRecord."""
+    media_status, media_exists = _resolve_media_status(ad.media_path, base_dir)
+    creative_type = _infer_media_type(ad.media_path)
+    missing_fields: list[str] = []
+    if creative_type is None:
+        missing_fields.append("creative_type")
+    if ad.ad_copy is None:
+        missing_fields.append("primary_text")
+    if ad.cta is None:
+        missing_fields.append("cta")
+    if ad.media_path is None:
+        missing_fields.append("media_path")
+
+    return CreativeRecord(
+        campaign_id=ad.campaign_id,
+        ad_id=ad.ad_id,
+        creative_version_id="sqlite_current",
+        creative_type=creative_type,
+        headline=None,
+        primary_text=ad.ad_copy,
+        description=None,
+        media_path=ad.media_path,
+        change_description=None,
+        created_at=None,
+        cta=ad.cta,
+        ad_source=ad.ad_source,
+        brand=ad.brand,
+        media_status=media_status,
+        media_exists=media_exists,
+        is_metadata_complete=len(missing_fields) == 0,
+        missing_fields=missing_fields,
+    )
+
+
+def list_ads_for_campaign(
+    campaign_id: str,
+    *,
+    include_peer: bool = False,
+    ads_db_path: str | Path | None = None,
+) -> list[CreativeRecord] | EvidenceUnavailable:
+    """Retrieve verified ad metadata for a campaign from read-only ads.sqlite."""
+    from agent.sqlite_store import (
+        DEFAULT_ADS_DB_PATH,
+        SQLiteUnavailable,
+        load_ads_table,
+    )
+
+    loaded = load_ads_table(ads_db_path)
+    if isinstance(loaded, SQLiteUnavailable):
+        return EvidenceUnavailable(
+            reason=loaded.reason,
+            file_path=loaded.db_path,
+        )
+    ads_rows, ads_val = loaded
+    if not ads_val.is_valid:
+        raise ValueError("Invalid ads SQLite database: " + " ".join(ads_val.errors))
+
+    norm_camp = campaign_id.strip() if isinstance(campaign_id, str) else ""
+    if not norm_camp:
+        return []
+
+    resolved_path = Path(ads_db_path) if ads_db_path is not None else DEFAULT_ADS_DB_PATH
+    base_dir = resolved_path.parent
+    matched = [
+        _sqlite_ad_to_creative_record(ad, base_dir)
+        for ad in ads_rows
+        if ad.campaign_id == norm_camp and (include_peer or ad.ad_source == "campaign")
+    ]
+    return sorted(matched, key=lambda r: r.ad_id)
+
+
+def inspect_ad_from_sqlite(
+    ad_id: str,
+    *,
+    campaign_id: str | None = None,
+    ads_db_path: str | Path | None = None,
+) -> CreativeInspectionResult | EvidenceUnavailable:
+    """Inspect a single ad from read-only ads.sqlite by ad_id."""
+    from agent.sqlite_store import (
+        DEFAULT_ADS_DB_PATH,
+        SQLiteUnavailable,
+        load_ads_table,
+    )
+
+    loaded = load_ads_table(ads_db_path)
+    if isinstance(loaded, SQLiteUnavailable):
+        return EvidenceUnavailable(
+            reason=loaded.reason,
+            file_path=loaded.db_path,
+            ad_id=ad_id if isinstance(ad_id, str) else None,
+        )
+    ads_rows, ads_val = loaded
+    if not ads_val.is_valid:
+        raise ValueError("Invalid ads SQLite database: " + " ".join(ads_val.errors))
+
+    norm_ad = _clean_text(ad_id) if isinstance(ad_id, str) else None
+    if norm_ad is None:
+        return CreativeInspectionResult(
+            status="not_found",
+            ad_id=None,
+            message="Invalid or empty ad_id.",
+        )
+
+    norm_camp = _clean_text(campaign_id) if isinstance(campaign_id, str) else None
+    resolved_path = Path(ads_db_path) if ads_db_path is not None else DEFAULT_ADS_DB_PATH
+    base_dir = resolved_path.parent
+
+    matches = [
+        ad
+        for ad in ads_rows
+        if ad.ad_id == norm_ad and (norm_camp is None or ad.campaign_id == norm_camp)
+    ]
+    if not matches:
+        return CreativeInspectionResult(
+            status="not_found",
+            ad_id=norm_ad,
+            message=f"No ad metadata found in ads.sqlite for ad_id '{norm_ad}'.",
+        )
+
+    records = [_sqlite_ad_to_creative_record(ad, base_dir) for ad in matches]
+    return CreativeInspectionResult(
+        status="ok",
+        ad_id=norm_ad,
+        version_id="sqlite_current",
+        selected_record=records[0],
+        records=records,
+    )
+
+
 def inspect_creative(
     ad_id: str,
     version_id: str | None = None,
     *,
     file_path: str | Path | None = None,
     data: pd.DataFrame | None = None,
+    use_sqlite: bool = False,
+    ads_db_path: str | Path | None = None,
+    campaign_id: str | None = None,
 ) -> CreativeInspectionResult | EvidenceUnavailable:
     """Inspect creative metadata for an ad_id and optional creative_version_id."""
+    if data is None and file_path is None and (use_sqlite or ads_db_path is not None):
+        return inspect_ad_from_sqlite(
+            ad_id,
+            campaign_id=campaign_id,
+            ads_db_path=ads_db_path,
+        )
+
     loaded = _load_valid_dataframe(
         file_path=file_path,
         data=data,

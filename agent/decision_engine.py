@@ -334,10 +334,17 @@ def _evaluate_single_record(
             f"Campaign mismatch: record '{record.campaign_id}' != brief '{brief.campaign_id}'."
         )
 
+    normalized_status = record.status.strip().lower()
+
     if record.metric != brief.success_event:
-        ineligible_reasons.append(
-            f"Success event mismatch: record '{record.metric}' != brief '{brief.success_event}'."
-        )
+        if normalized_status == "delivery_only":
+            unproven_reasons.append(
+                f"Delivery-only record ('{record.metric}') lacks settled outcomes for '{brief.success_event}'."
+            )
+        else:
+            ineligible_reasons.append(
+                f"Success event mismatch: record '{record.metric}' != brief '{brief.success_event}'."
+            )
 
     if record.as_of is not None and record.as_of > brief.as_of:
         ineligible_reasons.append(
@@ -349,7 +356,6 @@ def _evaluate_single_record(
     elif constraint.status == "unproven" and constraint.reason:
         unproven_reasons.append(constraint.reason)
 
-    normalized_status = record.status.strip().lower()
     if normalized_status in PENDING_STATUSES:
         pending_reasons.append(
             f"Performance evidence status is '{record.status}' (not settled)."

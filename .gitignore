@@ -1,0 +1,47 @@
+# Environment variable files (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Python cache and build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Pytest cache and coverage reports
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Streamlit secrets and local credentials (keep .streamlit/config.toml tracked)
+.streamlit/secrets.toml
+secrets.toml
+*.secrets.toml
+
+# IDE and OS generated files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local logs and temporary files
+logs/
+tmp/
+*.log
+*.tmp
+*.bak

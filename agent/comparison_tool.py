@@ -54,6 +54,11 @@ class ObservedPerformanceFact(BaseModel):
     secondary_rate_pct: float | None = None
     delivery_id: str | None = None
     as_of: str | None = None
+    scope_id: str | None = None
+    impressions: int | None = None
+    clicks: int | None = None
+    interactions: int | None = None
+    video_starts: int | float | None = None
     source_identifier: str
 
 
@@ -206,6 +211,11 @@ def _to_observed_fact(record: PerformanceRecord) -> ObservedPerformanceFact:
         secondary_rate_pct=record.secondary_rate_pct,
         delivery_id=record.delivery_id,
         as_of=record.as_of,
+        scope_id=record.scope_id,
+        impressions=record.impressions,
+        clicks=record.clicks,
+        interactions=record.interactions,
+        video_starts=record.video_starts,
         source_identifier=_source_id(record),
     )
 

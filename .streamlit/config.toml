@@ -1,19 +1,63 @@
 [theme]
 base = "light"
-primaryColor = "#1D4ED8"
+primaryColor = "#4F46E5"
 backgroundColor = "#F8FAFC"
-secondaryBackgroundColor = "#EFF6FF"
+secondaryBackgroundColor = "#FFFFFF"
 textColor = "#0F172A"
-borderColor = "#CBD5E1"
-linkColor = "#1E40AF"
-baseRadius = "0.5rem"
+borderColor = "#E2E8F0"
+linkColor = "#4F46E5"
+codeBackgroundColor = "#F1F5F9"
+codeTextColor = "#1E293B"
+
+redColor = "#EF4444"
+orangeColor = "#D97706"
+yellowColor = "#EAB308"
+greenColor = "#10B981"
+blueColor = "#4F46E5"
+violetColor = "#7C3AED"
+grayColor = "#64748B"
+
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+baseFontSize = 14
+metricValueFontSize = "1.75rem"
+metricValueFontWeight = 700
+headingFontSizes = ["1.75rem", "1.35rem", "1.1rem", "0.95rem", "0.875rem", "0.8rem"]
+headingFontWeights = [700, 600, 600, 600, 500, 500]
+linkUnderline = false
+
+baseRadius = "0.625rem"
+buttonRadius = "0.5rem"
 showWidgetBorder = true
 showSidebarBorder = true
+paddingTop = "0.75rem"
+paddingBottom = "2rem"
+
+dataframeHeaderBackgroundColor = "#F1F5F9"
+dataframeHeaderTextColor = "#334155"
+dataframeBorderColor = "#E2E8F0"
+
 chartCategoricalColors = [
-    "#1E3A8A",
-    "#1D4ED8",
-    "#3B82F6",
-    "#0284C7",
-    "#0F766E",
+    "#4F46E5",
+    "#7C3AED",
+    "#10B981",
+    "#0EA5E9",
+    "#6366F1",
     "#64748B",
 ]
+
+[theme.sidebar]
+backgroundColor = "#0B1120"
+secondaryBackgroundColor = "#111827"
+textColor = "#F8FAFC"
+borderColor = "#1E293B"
+primaryColor = "#6366F1"
+linkColor = "#A5B4FC"
+codeBackgroundColor = "#1E293B"
+codeTextColor = "#E2E8F0"
+dataframeHeaderBackgroundColor = "#1E293B"
+dataframeHeaderTextColor = "#F8FAFC"
+dataframeBorderColor = "#334155"
+paddingTop = "0.75rem"
+paddingBottom = "1.25rem"

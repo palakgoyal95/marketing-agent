@@ -28,6 +28,24 @@ EXPECTED_COLUMNS: tuple[str, ...] = (
 DEFAULT_CSV_PATH: Path = (
     Path(__file__).resolve().parent.parent / "data" / "marketing_requests.csv"
 )
+FULL_REQUESTS_CSV_PATH: Path = (
+    Path(__file__).resolve().parent.parent / "data" / "marketing_requests_full.csv"
+)
+
+
+class DatasetComparisonResult(BaseModel):
+    """Non-destructive comparison between two marketing request CSV files."""
+
+    primary_exists: bool
+    candidate_exists: bool
+    primary_row_count: int = 0
+    candidate_row_count: int = 0
+    identical_content: bool = False
+    shared_case_ids: int = 0
+    only_in_primary_count: int = 0
+    only_in_candidate_count: int = 0
+    recommended_action: str
+    detail: str
 
 
 class BudgetValidationResult(BaseModel):
@@ -211,3 +229,71 @@ def load_marketing_requests(
         raise ValueError("Marketing requests validation failed: " + " ".join(validation.errors))
 
     return DataLoadResult(df=df, validation=validation)
+
+
+def compare_request_datasets(
+    primary_path: str | Path | None = None,
+    candidate_path: str | Path | None = None,
+) -> DatasetComparisonResult:
+    """Compare marketing_requests.csv with an optional full CSV without modifying either."""
+    p_path = Path(primary_path) if primary_path is not None else DEFAULT_CSV_PATH
+    c_path = (
+        Path(candidate_path) if candidate_path is not None else FULL_REQUESTS_CSV_PATH
+    )
+
+    if not p_path.is_file() or not c_path.is_file():
+        p_rows = len(load_marketing_requests(p_path).df) if p_path.is_file() else 0
+        c_rows = len(load_marketing_requests(c_path).df) if c_path.is_file() else 0
+        return DatasetComparisonResult(
+            primary_exists=p_path.is_file(),
+            candidate_exists=c_path.is_file(),
+            primary_row_count=p_rows,
+            candidate_row_count=c_rows,
+            recommended_action="retain_primary" if p_path.is_file() else "missing_primary",
+            detail=(
+                f"{c_path.name} is not present; retaining {p_path.name} ({p_rows} rows)."
+                if p_path.is_file() and not c_path.is_file()
+                else f"Missing dataset file(s): primary={p_path.is_file()}, candidate={c_path.is_file()}."
+            ),
+        )
+
+    primary_res = load_marketing_requests(p_path, strict=False)
+    candidate_res = load_marketing_requests(c_path, strict=False)
+    p_ids = (
+        set(primary_res.df["case_id"].dropna().astype(str))
+        if "case_id" in primary_res.df.columns
+        else set()
+    )
+    c_ids = (
+        set(candidate_res.df["case_id"].dropna().astype(str))
+        if "case_id" in candidate_res.df.columns
+        else set()
+    )
+    identical = bool(primary_res.df.equals(candidate_res.df))
+
+    if identical:
+        action = "retain_primary_identical"
+        detail = f"{p_path.name} and {c_path.name} are identical ({len(primary_res.df)} rows)."
+    elif len(c_ids) > len(p_ids) and candidate_res.validation.is_valid:
+        action = "prefer_candidate_more_cases"
+        detail = (
+            f"{c_path.name} has {len(candidate_res.df)} rows vs {len(primary_res.df)} in {p_path.name}."
+        )
+    else:
+        action = "retain_primary_both_preserved"
+        detail = (
+            f"{p_path.name} ({len(primary_res.df)} rows) and {c_path.name} ({len(candidate_res.df)} rows) differ; both preserved."
+        )
+
+    return DatasetComparisonResult(
+        primary_exists=True,
+        candidate_exists=True,
+        primary_row_count=int(len(primary_res.df)),
+        candidate_row_count=int(len(candidate_res.df)),
+        identical_content=identical,
+        shared_case_ids=len(p_ids & c_ids),
+        only_in_primary_count=len(p_ids - c_ids),
+        only_in_candidate_count=len(c_ids - p_ids),
+        recommended_action=action,
+        detail=detail,
+    )

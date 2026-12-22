@@ -53,3 +53,11 @@ $env:GEMINI_API_KEY="your-api-key"
 ```
 
 Optionally override the model via `GEMINI_MODEL` in environment variables or Streamlit Secrets (defaults to `gemini-3.5-flash-lite`).
+
+
+
+
+
+
+
+testing 

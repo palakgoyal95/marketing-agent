@@ -52,7 +52,4 @@ The agent runs in **deterministic mode** by default without requiring any API ke
 $env:GEMINI_API_KEY="your-api-key"
 ```
 
-Optionally override the model via `GEMINI_MODEL` in environment variables or Streamlit Secrets (defaults to `gemini-3.5-flash-lite`)
-
-
-testingggggggggggggggggggggg
+Optionally override the model via `GEMINI_MODEL` in environment variables or Streamlit Secrets (defaults to `gemini-3.5-flash-li
